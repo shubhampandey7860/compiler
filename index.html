@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodeRunner — Online Compiler</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:      #0e1117;
+    --bg2:     #161b22;
+    --bg3:     #1c2128;
+    --border:  #30363d;
+    --border2: #21262d;
+    --text:    #e6edf3;
+    --text2:   #8b949e;
+    --text3:   #484f58;
+    --accent:  #58a6ff;
+    --accent2: #1f6feb;
+    --green:   #3fb950;
+    --red:     #f85149;
+    --yellow:  #d29922;
+    --font-mono: 'JetBrains Mono','Fira Code','SF Mono',Consolas,monospace;
+    --font-ui:   -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+    --radius: 8px;
+    --sidebar-w: 210px;
+  }
+
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-ui);
+    height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+  }
+
+  /* ── TOP NAV ── */
+  #topnav {
+    display: flex; align-items: center; height: 48px; padding: 0 16px;
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+    gap: 10px; flex-shrink: 0; z-index: 10;
+  }
+  #logo {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 15px; font-weight: 700; letter-spacing: -.02em; color: var(--text);
+    text-decoration: none; white-space: nowrap;
+  }
+  #logo svg { color: var(--accent); flex-shrink: 0; }
+  .nav-sep { width: 1px; height: 20px; background: var(--border); flex-shrink: 0; }
+  #lang-badge {
+    display: flex; align-items: center; gap: 6px;
+    background: var(--accent2); color: #fff;
+    padding: 3px 10px 3px 8px; border-radius: 20px;
+    font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .nav-right { margin-left: auto; display: flex; align-items: center; gap: 7px; }
+  .icon-btn {
+    background: transparent; border: 1px solid var(--border);
+    color: var(--text2); cursor: pointer; padding: 5px 9px;
+    border-radius: 6px; font-size: 12px; font-family: var(--font-ui);
+    display: flex; align-items: center; gap: 4px;
+    transition: border-color .15s, color .15s, background .15s; white-space: nowrap;
+  }
+  .icon-btn:hover { border-color: var(--text2); color: var(--text); background: var(--bg3); }
+  #run-btn {
+    background: linear-gradient(135deg,#196c2e,#2ea043);
+    border: none; color: #fff; cursor: pointer;
+    padding: 6px 20px; border-radius: 6px;
+    font-size: 13px; font-weight: 700; font-family: var(--font-ui);
+    display: flex; align-items: center; gap: 7px;
+    transition: opacity .15s, transform .1s;
+    min-width: 88px; justify-content: center;
+  }
+  #run-btn:hover { opacity: .9; }
+  #run-btn:active { transform: scale(.97); }
+  #run-btn:disabled { opacity: .5; cursor: not-allowed; }
+  #run-btn .spinner {
+    width: 13px; height: 13px;
+    border: 2px solid rgba(255,255,255,.3);
+    border-top-color: #fff; border-radius: 50%;
+    animation: spin .7s linear infinite; display: none;
+  }
+  #run-btn.running .spinner { display: block; }
+  #run-btn.running .play-icon { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── WORKSPACE ── */
+  #workspace { display: flex; flex: 1; overflow: hidden; }
+
+  /* ── SIDEBAR ── */
+  #sidebar {
+    width: var(--sidebar-w); min-width: var(--sidebar-w);
+    background: var(--bg2); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+    transition: width .2s ease, min-width .2s ease;
+  }
+  #sidebar.collapsed { width: 0; min-width: 0; }
+  .sidebar-label {
+    padding: 14px 14px 6px; font-size: 10px; font-weight: 700;
+    letter-spacing: .1em; text-transform: uppercase; color: var(--text3);
+  }
+  #lang-list { flex: 1; overflow-y: auto; padding-bottom: 8px; }
+  #lang-list::-webkit-scrollbar { width: 4px; }
+  #lang-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  .lang-item {
+    display: flex; align-items: center; gap: 9px;
+    padding: 7px 14px; cursor: pointer; font-size: 13px; color: var(--text2);
+    border-left: 2px solid transparent;
+    transition: color .12s, background .12s, border-color .12s;
+    white-space: nowrap; user-select: none;
+  }
+  .lang-item:hover { background: var(--bg3); color: var(--text); }
+  .lang-item.active {
+    background: rgba(88,166,255,.1); color: var(--accent);
+    border-left-color: var(--accent); font-weight: 500;
+  }
+  .lang-item .li-icon { font-size: 15px; width: 18px; text-align: center; }
+  .sidebar-footer { padding: 10px 14px; border-top: 1px solid var(--border2); }
+  #theme-btn {
+    width: 100%; background: transparent; border: 1px solid var(--border);
+    color: var(--text2); cursor: pointer; padding: 5px 10px; border-radius: 6px;
+    font-size: 12px; font-family: var(--font-ui);
+    transition: background .15s, color .15s;
+  }
+  #theme-btn:hover { background: var(--bg3); color: var(--text); }
+
+  /* ── EDITOR PANE ── */
+  #editor-pane { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+  #editor-tabs {
+    display: flex; align-items: flex-end; height: 36px;
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+    padding: 0 12px; gap: 4px; flex-shrink: 0;
+  }
+  .etab {
+    display: flex; align-items: center; gap: 6px;
+    padding: 0 12px; height: 28px;
+    background: var(--bg3); border: 1px solid var(--border);
+    border-radius: 5px 5px 0 0; border-bottom: none;
+    font-size: 12px; color: var(--text2); cursor: pointer;
+    position: relative; bottom: -1px;
+  }
+  .etab.active { background: var(--bg); color: var(--text); border-bottom-color: var(--bg); }
+  #editor-toolbar {
+    display: flex; align-items: center; padding: 0 14px;
+    height: 30px; background: var(--bg); border-bottom: 1px solid var(--border2);
+    gap: 8px; flex-shrink: 0;
+  }
+  .tb-info { font-size: 11px; color: var(--text3); }
+  .tb-sep { width: 1px; height: 14px; background: var(--border2); }
+  #editor-body { flex: 1; display: flex; overflow: hidden; }
+  #line-numbers {
+    background: var(--bg); color: var(--text3);
+    padding: 14px 10px 14px 14px;
+    font-family: var(--font-mono); line-height: 1.65;
+    user-select: none; text-align: right;
+    border-right: 1px solid var(--border2);
+    min-width: 50px; overflow: hidden; flex-shrink: 0;
+    white-space: pre; pointer-events: none;
+  }
+  #code-editor {
+    flex: 1; background: var(--bg); color: var(--text);
+    border: none; outline: none; padding: 14px 16px;
+    font-family: var(--font-mono); line-height: 1.65;
+    resize: none; width: 100%; height: 100%;
+    caret-color: var(--accent); tab-size: 2; overflow: auto;
+  }
+  #code-editor::selection { background: rgba(88,166,255,.2); }
+  #code-editor::-webkit-scrollbar { width: 8px; height: 8px; }
+  #code-editor::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* ── RESIZER ── */
+  #resizer {
+    width: 5px; background: var(--border2);
+    cursor: col-resize; flex-shrink: 0; transition: background .15s;
+  }
+  #resizer:hover, #resizer.dragging { background: var(--accent2); }
+
+  /* ── OUTPUT PANE ── */
+  #output-pane {
+    width: 38%; min-width: 220px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  #output-header {
+    display: flex; align-items: center; height: 36px;
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+    padding: 0 14px; gap: 8px; flex-shrink: 0;
+  }
+  #output-title {
+    font-size: 12px; font-weight: 600; color: var(--text2);
+    text-transform: uppercase; letter-spacing: .07em;
+    display: flex; align-items: center; gap: 7px;
+  }
+  #status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--text3); transition: background .3s; flex-shrink: 0;
+  }
+  #status-dot.success { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  #status-dot.error   { background: var(--red);   box-shadow: 0 0 6px var(--red); }
+  #status-dot.running { background: var(--yellow); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .out-actions { margin-left: auto; display: flex; gap: 6px; }
+  #exec-info { font-size: 11px; color: var(--text3); font-family: var(--font-mono); }
+  #output-tabs {
+    display: flex; background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: 0 12px; gap: 2px; flex-shrink: 0;
+  }
+  .out-tab {
+    padding: 6px 14px; font-size: 12px; color: var(--text3);
+    cursor: pointer; border-bottom: 2px solid transparent;
+    transition: color .12s, border-color .12s; user-select: none;
+  }
+  .out-tab:hover { color: var(--text2); }
+  .out-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  #output-body { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .out-panel { display: none; flex: 1; overflow: auto; flex-direction: column; }
+  .out-panel.active { display: flex; }
+  #output-content {
+    padding: 14px 16px; flex: 1;
+    font-family: var(--font-mono); font-size: 12px; line-height: 1.7;
+    white-space: pre-wrap; word-break: break-word; color: var(--text);
+  }
+  #output-content.empty   { color: var(--text3); font-style: italic; }
+  #output-content.success { color: var(--green); }
+  #output-content.error   { color: var(--red); }
+  #output-content::-webkit-scrollbar { width: 6px; }
+  #output-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  #stdin-wrap { padding: 14px; }
+  #stdin-label {
+    font-size: 10px; font-weight: 700; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--text3); margin-bottom: 6px;
+  }
+  #stdin-input {
+    width: 100%; background: var(--bg2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; font-family: var(--font-mono); font-size: 12px;
+    line-height: 1.5; outline: none; resize: vertical; min-height: 60px;
+    transition: border-color .15s;
+  }
+  #stdin-input:focus { border-color: var(--accent2); }
+  #stdin-hint { font-size: 11px; color: var(--text3); margin-top: 6px; }
+
+  /* ── STATUS BAR ── */
+  #statusbar {
+    display: flex; align-items: center; height: 24px;
+    background: var(--accent2); padding: 0 14px;
+    font-size: 11px; gap: 12px; color: rgba(255,255,255,.9); flex-shrink: 0;
+  }
+  #sb-right { margin-left: auto; opacity: .7; }
+
+  /* ── LIGHT THEME ── */
+  body.light {
+    --bg:      #ffffff;
+    --bg2:     #f6f8fa;
+    --bg3:     #eaeef2;
+    --border:  #d0d7de;
+    --border2: #e1e4e8;
+    --text:    #1f2328;
+    --text2:   #636c76;
+    --text3:   #9198a1;
+    --accent:  #0969da;
+    --accent2: #0550ae;
+    --green:   #1a7f37;
+    --red:     #cf222e;
+    --yellow:  #9a6700;
+  }
+
+  /* ── TOAST ── */
+  #toast {
+    position: fixed; bottom: 38px; left: 50%;
+    transform: translateX(-50%) translateY(12px);
+    background: var(--bg2); border: 1px solid var(--border);
+    color: var(--text); padding: 7px 18px; border-radius: 20px;
+    font-size: 12px; opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; z-index: 999;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ── API KEY BANNER ── */
+  #api-banner {
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(210,153,34,.12); border-bottom: 1px solid rgba(210,153,34,.3);
+    padding: 6px 16px; font-size: 12px; color: var(--yellow); flex-shrink: 0;
+  }
+  #api-banner input {
+    flex: 1; max-width: 320px; background: var(--bg3); color: var(--text);
+    border: 1px solid var(--border); border-radius: 5px; padding: 4px 8px;
+    font-family: var(--font-mono); font-size: 12px; outline: none;
+  }
+  #api-banner input:focus { border-color: var(--accent2); }
+  #api-banner button {
+    background: var(--accent2); color: #fff; border: none; cursor: pointer;
+    padding: 4px 12px; border-radius: 5px; font-size: 12px; font-family: var(--font-ui);
+  }
+  #api-banner .dismiss { background: transparent; border: 1px solid var(--border); color: var(--text2); }
+  #api-banner a { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- TOP NAV -->
+<nav id="topnav">
+  <div id="logo">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
+    </svg>
+    CodeRunner
+  </div>
+  <div class="nav-sep"></div>
+  <div id="lang-badge"><span id="badge-icon">🐍</span>&nbsp;<span id="badge-name">Python</span></div>
+  <div class="nav-right">
+    <button class="icon-btn" id="sidebar-toggle-btn">☰ Menu</button>
+    <button class="icon-btn" id="font-dec-btn">A−</button>
+    <span id="font-disp" style="font-size:11px;color:var(--text2);min-width:20px;text-align:center">13</span>
+    <button class="icon-btn" id="font-inc-btn">A+</button>
+    <div class="nav-sep"></div>
+    <button class="icon-btn" id="copy-btn">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      Copy
+    </button>
+    <button class="icon-btn" id="reset-btn">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.28"/></svg>
+      Reset
+    </button>
+    <button id="run-btn" title="Ctrl+Enter">
+      <svg class="play-icon" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      <div class="spinner"></div>
+      Run
+    </button>
+  </div>
+</nav>
+
+<!-- OPTIONAL API KEY BANNER -->
+<div id="api-banner">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+  Uses <a href="https://ce.judge0.com" target="_blank">Judge0 CE</a> public API (free, no key needed). For higher rate limits, add a RapidAPI key:
+  <input type="password" id="api-key-input" placeholder="Paste RapidAPI key (optional)">
+  <button id="save-key-btn">Save</button>
+  <button class="dismiss" id="dismiss-banner-btn">✕</button>
+</div>
+
+<!-- WORKSPACE -->
+<div id="workspace">
+
+  <!-- SIDEBAR -->
+  <aside id="sidebar">
+    <div class="sidebar-label">Languages</div>
+    <div id="lang-list"></div>
+    <div class="sidebar-footer">
+      <button id="theme-btn">☀ Light mode</button>
+    </div>
+  </aside>
+
+  <!-- EDITOR -->
+  <div id="editor-pane">
+    <div id="editor-tabs">
+      <div class="etab active">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <span id="tab-filename">main.py</span>
+      </div>
+    </div>
+    <div id="editor-toolbar">
+      <span class="tb-info">Ln <span id="ln">1</span>, Col <span id="col">1</span></span>
+      <div class="tb-sep"></div>
+      <span class="tb-info"><span id="total-lines">1</span> lines</span>
+      <div class="tb-sep"></div>
+      <span class="tb-info">UTF-8 · Spaces: 2</span>
+    </div>
+    <div id="editor-body">
+      <div id="line-numbers">1</div>
+      <textarea id="code-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+    </div>
+  </div>
+
+  <!-- RESIZER -->
+  <div id="resizer"></div>
+
+  <!-- OUTPUT -->
+  <div id="output-pane">
+    <div id="output-header">
+      <div id="output-title">
+        <div id="status-dot"></div>
+        Output
+      </div>
+      <span id="exec-info"></span>
+      <div class="out-actions">
+        <button class="icon-btn" id="copy-out-btn" title="Copy output">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="icon-btn" id="clear-out-btn" title="Clear">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+    <div id="output-tabs">
+      <div class="out-tab active" data-tab="output">Output</div>
+      <div class="out-tab" data-tab="stdin">Stdin</div>
+    </div>
+    <div id="output-body">
+      <div class="out-panel active" id="panel-output">
+        <div id="output-content" class="empty">Press ▶ Run or Ctrl+Enter to execute.</div>
+      </div>
+      <div class="out-panel" id="panel-stdin">
+        <div id="stdin-wrap">
+          <div id="stdin-label">Program Input (stdin)</div>
+          <textarea id="stdin-input" placeholder="Type input for your program here...&#10;Each line = one value read by input() / scanf() / readline()"></textarea>
+          <div id="stdin-hint">This text is fed to your program's standard input.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- STATUS BAR -->
+<div id="statusbar">
+  <span id="sb-lang">Python 3 · Judge0 CE</span>
+  <span id="sb-status">Ready</span>
+  <span id="sb-right">Ctrl+Enter to run &nbsp;·&nbsp; Tab to indent</span>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ── LANGUAGE TABLE ────────────────────────────────────────────────────────
+   Judge0 CE language IDs: https://ce.judge0.com/languages/
+   ────────────────────────────────────────────────────────────────────────── */
+const LANGS = [
+  { id:'python',     label:'Python 3',    jid:71,  icon:'🐍', ext:'py',
+    code:`# Python 3\nprint("Hello, World!")\n\nfor i in range(5):\n    print(f"  {i} squared = {i**2}")\n\nnums = [3,1,4,1,5,9,2,6]\nprint("\\nSorted:", sorted(nums))` },
+  { id:'javascript', label:'JavaScript',  jid:93,  icon:'⚡', ext:'js',
+    code:`// Node.js 18\nconsole.log("Hello, World!");\n\nconst nums = [1,2,3,4,5];\nconst squares = nums.map(n => n * n);\nconsole.log("Squares:", squares);\nconsole.log("Sum:", nums.reduce((a,b)=>a+b,0));` },
+  { id:'typescript', label:'TypeScript',  jid:74,  icon:'🔷', ext:'ts',
+    code:`// TypeScript\nconst greet = (name: string): string => \`Hello, \${name}!\`;\nconsole.log(greet("World"));\n\ninterface Point { x: number; y: number; }\nconst p: Point = { x: 3, y: 4 };\nconst dist = Math.hypot(p.x, p.y);\nconsole.log(\`Distance from origin: \${dist}\`);` },
+  { id:'java',       label:'Java',        jid:62,  icon:'☕', ext:'java',
+    code:`public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello, World!");\n        int sum = 0;\n        for (int i = 1; i <= 10; i++) sum += i;\n        System.out.println("Sum 1-10: " + sum);\n    }\n}` },
+  { id:'cpp',        label:'C++',         jid:54,  icon:'⚙️', ext:'cpp',
+    code:`#include <iostream>\n#include <vector>\n#include <algorithm>\nusing namespace std;\nint main() {\n    cout << "Hello, World!" << endl;\n    vector<int> v = {5,2,8,1,9,3};\n    sort(v.begin(), v.end());\n    cout << "Sorted: ";\n    for (int x : v) cout << x << " ";\n    cout << endl;\n    return 0;\n}` },
+  { id:'c',          label:'C',           jid:50,  icon:'🔩', ext:'c',
+    code:`#include <stdio.h>\nint main() {\n    printf("Hello, World!\\n");\n    int sum = 0;\n    for (int i = 1; i <= 10; i++) sum += i;\n    printf("Sum 1-10: %d\\n", sum);\n    return 0;\n}` },
+  { id:'rust',       label:'Rust',        jid:73,  icon:'🦀', ext:'rs',
+    code:`fn main() {\n    println!("Hello, World!");\n    let mut v: Vec<i32> = (1..=5).collect();\n    v.iter().for_each(|n| print!("{} ", n * n));\n    println!();\n    let sum: i32 = v.iter().sum();\n    println!("Sum: {}", sum);\n}` },
+  { id:'go',         label:'Go',          jid:60,  icon:'🐹', ext:'go',
+    code:`package main\nimport "fmt"\nfunc main() {\n    fmt.Println("Hello, World!")\n    sum := 0\n    for i := 1; i <= 10; i++ { sum += i }\n    fmt.Printf("Sum 1-10: %d\\n", sum)\n}` },
+  { id:'csharp',     label:'C#',          jid:51,  icon:'💠', ext:'cs',
+    code:`using System;\nusing System.Linq;\nclass Program {\n    static void Main() {\n        Console.WriteLine("Hello, World!");\n        var nums = Enumerable.Range(1, 5).ToArray();\n        Console.WriteLine("Sum: " + nums.Sum());\n        Console.WriteLine("Squares: " + string.Join(", ", nums.Select(n => n*n)));\n    }\n}` },
+  { id:'ruby',       label:'Ruby',        jid:72,  icon:'💎', ext:'rb',
+    code:`puts "Hello, World!"\nnums = (1..5).to_a\nputs "Numbers: #{nums.join(', ')}"\nputs "Sum: #{nums.sum}"\nputs "Squares: #{nums.map { |n| n**2 }.join(', ')}"` },
+  { id:'php',        label:'PHP',         jid:68,  icon:'🐘', ext:'php',
+    code:`<?php\necho "Hello, World!\\n";\n$nums = range(1, 5);\necho "Sum: " . array_sum($nums) . "\\n";\nforeach ($nums as $n) echo "$n squared = " . ($n*$n) . "\\n";\n?>` },
+  { id:'swift',      label:'Swift',       jid:83,  icon:'🐦', ext:'swift',
+    code:`print("Hello, World!")\nlet nums = Array(1...5)\nprint("Sum:", nums.reduce(0, +))\nfor n in nums { print("\\(n) * \\(n) = \\(n*n)") }` },
+  { id:'kotlin',     label:'Kotlin',      jid:78,  icon:'🎯', ext:'kt',
+    code:`fun main() {\n    println("Hello, World!")\n    val nums = (1..5).toList()\n    println("Sum: \${nums.sum()}")\n    nums.forEach { n -> println("\$n squared = \${n*n}") }\n}` },
+  { id:'bash',       label:'Bash',        jid:46,  icon:'🖥️', ext:'sh',
+    code:`#!/bin/bash\necho "Hello, World!"\nsum=0\nfor i in {1..10}; do sum=$((sum+i)); done\necho "Sum 1-10: $sum"\nfor i in {1..5}; do echo "$i squared = $((i*i))"; done` },
+  { id:'r',          label:'R',           jid:80,  icon:'📊', ext:'r',
+    code:`cat("Hello, World!\\n")\nnums <- 1:5\ncat("Sum:", sum(nums), "\\n")\ncat("Squares:", nums^2, "\\n")` },
+  { id:'lua',        label:'Lua',         jid:64,  icon:'🌙', ext:'lua',
+    code:`print("Hello, World!")\nlocal sum = 0\nfor i = 1, 10 do sum = sum + i end\nprint("Sum 1-10:", sum)\nfor i = 1, 5 do print(i, "squared =", i*i) end` },
+];
+
+/* ── STATE ── */
+let activeLang = LANGS[0];
+let store = {};
+let fontSize = 13;
+let apiKey = '';
+LANGS.forEach(l => { store[l.id] = l.code; });
+
+/* ── DOM ── */
+const sidebar    = document.getElementById('sidebar');
+const langList   = document.getElementById('lang-list');
+const editor     = document.getElementById('code-editor');
+const lineNums   = document.getElementById('line-numbers');
+const outContent = document.getElementById('output-content');
+const statusDot  = document.getElementById('status-dot');
+const execInfo   = document.getElementById('exec-info');
+const runBtn     = document.getElementById('run-btn');
+const sbLang     = document.getElementById('sb-lang');
+const sbStatus   = document.getElementById('sb-status');
+const badgeName  = document.getElementById('badge-name');
+const badgeIcon  = document.getElementById('badge-icon');
+const tabFile    = document.getElementById('tab-filename');
+const toast      = document.getElementById('toast');
+const stdinInput = document.getElementById('stdin-input');
+const lnEl       = document.getElementById('ln');
+const colEl      = document.getElementById('col');
+const totalLns   = document.getElementById('total-lines');
+const fontDisp   = document.getElementById('font-disp');
+
+/* ── SIDEBAR BUILD ── */
+function buildSidebar() {
+  langList.innerHTML = '';
+  LANGS.forEach(lang => {
+    const el = document.createElement('div');
+    el.className = 'lang-item' + (lang.id === activeLang.id ? ' active' : '');
+    el.innerHTML = `<span class="li-icon">${lang.icon}</span><span>${lang.label}</span>`;
+    el.addEventListener('click', () => switchLang(lang.id));
+    langList.appendChild(el);
+  });
+}
+
+function switchLang(id) {
+  store[activeLang.id] = editor.value;
+  activeLang = LANGS.find(l => l.id === id);
+  editor.value = store[activeLang.id];
+  badgeName.textContent = activeLang.label;
+  badgeIcon.textContent = activeLang.icon;
+  tabFile.textContent = `main.${activeLang.ext}`;
+  sbLang.textContent = `${activeLang.label} · Judge0 CE`;
+  clearOutput();
+  updateLineNums();
+  buildSidebar();
+}
+
+/* ── LINE NUMBERS ── */
+function updateLineNums() {
+  const lines = editor.value.split('\n').length;
+  totalLns.textContent = lines;
+  let s = '';
+  for (let i = 1; i <= lines; i++) s += i + '\n';
+  lineNums.textContent = s;
+  lineNums.style.fontSize = fontSize + 'px';
+}
+
+editor.addEventListener('scroll', () => { lineNums.scrollTop = editor.scrollTop; });
+editor.addEventListener('input', updateLineNums);
+editor.addEventListener('keyup', updateCursor);
+editor.addEventListener('click', updateCursor);
+
+function updateCursor() {
+  const before = editor.value.substring(0, editor.selectionStart).split('\n');
+  lnEl.textContent  = before.length;
+  colEl.textContent = before[before.length - 1].length + 1;
+}
+
+/* ── TAB KEY ── */
+editor.addEventListener('keydown', e => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = editor.selectionStart, en = editor.selectionEnd;
+    editor.value = editor.value.substring(0,s) + '  ' + editor.value.substring(en);
+    editor.selectionStart = editor.selectionEnd = s + 2;
+    updateLineNums();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runCode(); }
+});
+
+/* ── BASE64 helpers ── */
+function b64enc(str) {
+  return btoa(unescape(encodeURIComponent(str)));
+}
+function b64dec(str) {
+  if (!str) return '';
+  try { return decodeURIComponent(escape(atob(str))); } catch { return atob(str); }
+}
+
+/* ── RUN CODE via Judge0 CE ── */
+const JUDGE0_BASE = 'https://ce.judge0.com';
+
+async function runCode() {
+  const code = editor.value.trim();
+  if (!code || runBtn.disabled) return;
+
+  runBtn.disabled = true;
+  runBtn.classList.add('running');
+  statusDot.className = 'running';
+  sbStatus.textContent = 'Running…';
+  outContent.textContent = `Sending ${activeLang.label} to Judge0 CE…`;
+  outContent.className = '';
+  execInfo.textContent = '';
+  switchOutTab('output');
+
+  const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+  if (apiKey) {
+    headers['X-RapidAPI-Key']  = apiKey;
+    headers['X-RapidAPI-Host'] = 'judge0-ce.p.rapidapi.com';
+  }
+
+  const base = apiKey ? 'https://judge0-ce.p.rapidapi.com' : JUDGE0_BASE;
+  const t0 = Date.now();
+
+  try {
+    /* Step 1 — submit */
+    const submitRes = await fetch(`${base}/submissions?base64_encoded=true&wait=false`, {
+      method: 'POST', headers,
+      body: JSON.stringify({
+        source_code: b64enc(code),
+        language_id: activeLang.jid,
+        stdin: b64enc(stdinInput.value || ''),
+      })
+    });
+
+    if (!submitRes.ok) {
+      const txt = await submitRes.text();
+      throw new Error(`Submit failed (${submitRes.status}): ${txt}`);
+    }
+
+    const { token } = await submitRes.json();
+    if (!token) throw new Error('No submission token received.');
+
+    outContent.textContent = `Queued (token: ${token.slice(0,8)}…) — waiting for result…`;
+
+    /* Step 2 — poll */
+    let result = null;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await new Promise(r => setTimeout(r, 800 + attempt * 200));
+      const pollRes = await fetch(
+        `${base}/submissions/${token}?base64_encoded=true&fields=stdout,stderr,compile_output,status,time,memory`,
+        { headers }
+      );
+      result = await pollRes.json();
+      if (result.status && result.status.id > 2) break; // 1=In Queue, 2=Processing
+    }
+
+    const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
+    execInfo.textContent = `${elapsed}s${result.time ? ' · exec ' + result.time + 's' : ''}`;
+
+    const stdout  = b64dec(result.stdout);
+    const stderr  = b64dec(result.stderr);
+    const compile = b64dec(result.compile_output);
+    const sid     = result.status ? result.status.id : 0;
+    const sdesc   = result.status ? result.status.description : 'Unknown';
+
+    if (sid === 3) {
+      // Accepted
+      statusDot.className = 'success';
+      outContent.className = 'success';
+      outContent.textContent = stdout.trim() || '(program produced no output)';
+      sbStatus.textContent = '✓ Accepted';
+    } else if (sid === 6) {
+      // Compilation error
+      statusDot.className = 'error';
+      outContent.className = 'error';
+      outContent.textContent = '— Compilation Error —\n\n' + (compile || stderr || 'Unknown compile error');
+      sbStatus.textContent = '✗ Compile error';
+    } else {
+      // Runtime error, TLE, MLE, etc.
+      statusDot.className = 'error';
+      outContent.className = 'error';
+      const body = [
+        sdesc !== 'Accepted' ? `— ${sdesc} —` : '',
+        stderr  ? '\nSTDERR:\n' + stderr  : '',
+        stdout  ? '\nSTDOUT:\n' + stdout  : '',
+        compile ? '\nCompile:\n' + compile : '',
+      ].filter(Boolean).join('\n').trim();
+      outContent.textContent = body || 'No output.';
+      sbStatus.textContent = `✗ ${sdesc}`;
+    }
+
+  } catch (err) {
+    statusDot.className = 'error';
+    outContent.className = 'error';
+    outContent.textContent =
+      'Error: ' + err.message +
+      '\n\nJudge0 CE (ce.judge0.com) is a free public server — it may occasionally be rate-limited or down.' +
+      '\nAdd a RapidAPI key in the banner above for higher limits.';
+    sbStatus.textContent = '✗ Error';
+  }
+
+  runBtn.disabled = false;
+  runBtn.classList.remove('running');
+}
+
+function clearOutput() {
+  outContent.textContent = 'Press ▶ Run or Ctrl+Enter to execute.';
+  outContent.className = 'empty';
+  statusDot.className = '';
+  execInfo.textContent = '';
+  sbStatus.textContent = 'Ready';
+}
+
+/* ── OUTPUT TABS ── */
+function switchOutTab(tab) {
+  document.querySelectorAll('.out-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.querySelectorAll('.out-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+}
+document.querySelectorAll('.out-tab').forEach(t => t.addEventListener('click', () => switchOutTab(t.dataset.tab)));
+
+/* ── BUTTONS ── */
+document.getElementById('sidebar-toggle-btn').addEventListener('click', () => sidebar.classList.toggle('collapsed'));
+document.getElementById('run-btn').addEventListener('click', runCode);
+document.getElementById('copy-btn').addEventListener('click', () => {
+  navigator.clipboard.writeText(editor.value).then(() => showToast('Code copied!'));
+});
+document.getElementById('reset-btn').addEventListener('click', () => {
+  editor.value = activeLang.code;
+  store[activeLang.id] = activeLang.code;
+  updateLineNums(); showToast('Reset to default');
+});
+document.getElementById('copy-out-btn').addEventListener('click', () => {
+  if (outContent.textContent) navigator.clipboard.writeText(outContent.textContent).then(() => showToast('Output copied!'));
+});
+document.getElementById('clear-out-btn').addEventListener('click', clearOutput);
+
+document.getElementById('font-inc-btn').addEventListener('click', () => { if (fontSize < 20) { fontSize++; applyFont(); } });
+document.getElementById('font-dec-btn').addEventListener('click', () => { if (fontSize > 10) { fontSize--; applyFont(); } });
+function applyFont() {
+  editor.style.fontSize = fontSize + 'px';
+  outContent.style.fontSize = (fontSize - 1) + 'px';
+  lineNums.style.fontSize = fontSize + 'px';
+  fontDisp.textContent = fontSize;
+  updateLineNums();
+}
+
+document.getElementById('theme-btn').addEventListener('click', () => {
+  const light = document.body.classList.toggle('light');
+  document.getElementById('theme-btn').textContent = light ? '🌙 Dark mode' : '☀ Light mode';
+});
+
+/* ── API KEY BANNER ── */
+document.getElementById('save-key-btn').addEventListener('click', () => {
+  apiKey = document.getElementById('api-key-input').value.trim();
+  if (apiKey) { showToast('RapidAPI key saved'); document.getElementById('api-banner').style.display = 'none'; }
+});
+document.getElementById('dismiss-banner-btn').addEventListener('click', () => {
+  document.getElementById('api-banner').style.display = 'none';
+});
+
+/* ── RESIZER ── */
+const resizer = document.getElementById('resizer');
+const outputPane = document.getElementById('output-pane');
+let isResizing = false, startX = 0, startW = 0;
+resizer.addEventListener('mousedown', e => {
+  isResizing = true; startX = e.clientX; startW = outputPane.offsetWidth;
+  resizer.classList.add('dragging');
+  document.body.style.cursor = 'col-resize';
+  document.body.style.userSelect = 'none';
+});
+document.addEventListener('mousemove', e => {
+  if (!isResizing) return;
+  const w = Math.max(200, Math.min(700, startW + (startX - e.clientX)));
+  outputPane.style.width = w + 'px';
+});
+document.addEventListener('mouseup', () => {
+  if (isResizing) { isResizing = false; resizer.classList.remove('dragging'); document.body.style.cursor = ''; document.body.style.userSelect = ''; }
+});
+
+/* ── TOAST ── */
+let toastTmr;
+function showToast(msg) {
+  toast.textContent = msg; toast.classList.add('show');
+  clearTimeout(toastTmr);
+  toastTmr = setTimeout(() => toast.classList.remove('show'), 2000);
+}
+
+/* ── INIT ── */
+(function init() {
+  buildSidebar();
+  editor.value = store[activeLang.id];
+  updateLineNums();
+})();
+</script>
+</body>
+</html>
